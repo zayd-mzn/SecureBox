@@ -1,13 +1,39 @@
-# SecureBox 🔒
-Secure Collaborative File Sharing Platform — Mini Project ICCN INE1 (2025/2026)
+# SecureBox
 
-Supervised by: Pr. Asmaa ElKandoussi, Pr. Charifa HANIN, Pr. Meryeme Ayache
+**Secure collaborative file sharing platform** — role-based access control, MFA, per-file ACLs, file encryption, versioning, real-time collaboration, and full activity logging.
+
+> Academic project — INPT INE1 (2025/2026), supervised by Pr. ElKandoussi, Pr. HANIN, Pr. Ayache.
 
 ---
 
-## Overview
+## Screenshots
 
-SecureBox is a web-based platform for secure file sharing in a local network or educational environment. Users can upload, download, and organise files in a shared space with fine-grained access control. The platform enforces role-based permissions, per-file ACLs, concurrent access management, file versioning, MFA, and full activity logging.
+### Login
+![Login](docs/screenshots/01_login.png)
+
+### Dashboard
+![Dashboard](docs/screenshots/02_dashboard.png)
+
+### File Manager
+![File Manager](docs/screenshots/03_files.png)
+
+### Workspaces
+![Workspaces](docs/screenshots/workspace.png)
+
+### ACL Management
+![ACL Management](docs/screenshots/acl.png)
+
+### User Management *(admin)*
+![User Management](docs/screenshots/user_management.png)
+
+### Quota Management *(admin)*
+![Quota Management](docs/screenshots/quota.png)
+
+### Activity Logs
+![Activity Logs](docs/screenshots/activity_logs.png)
+
+### Settings
+![Settings](docs/screenshots/settings.png)
 
 ---
 
@@ -15,10 +41,58 @@ SecureBox is a web-based platform for secure file sharing in a local network or 
 
 | Layer | Technology |
 |-------|-----------|
-| Backend | Python 3.10+, Flask |
+| Backend | Python 3.10+, Flask, Flask-SocketIO |
 | Frontend | React 19, React Router 7 |
-| Database | SQLite (via SQLAlchemy) |
-| Auth | Bcrypt (passwords), JWT (sessions), TOTP/OTP (MFA) |
+| Database | SQLite (SQLAlchemy ORM) |
+| Auth | Bcrypt · JWT · TOTP/OTP (MFA) |
+| Encryption | Fernet symmetric encryption |
+| Real-time | Socket.IO |
+
+---
+
+## Features
+
+### Authentication
+- Register / login by username or email
+- Bcrypt password hashing, JWT sessions
+- **TOTP MFA** — setup, verify, disable via settings
+- MFA challenge-response on login
+- Brute-force protection: 5 failed attempts → 15-minute lockout
+- Password reset via OTP email
+
+### File Management
+- Upload with SHA-256 checksum and MIME validation
+- Rename, move, edit content in-place
+- **Fernet encryption** — password-protected file encryption
+- Folder management (create, list, delete)
+- File search and filtering
+- Storage quota enforcement with 75%/90% warnings
+- File sharing per user
+- **Recycle bin** — soft delete, restore, permanent delete
+- **File versioning** — automatic on re-upload, list/download/restore versions
+
+### Real-time Collaboration
+- Pessimistic file locking (lock/unlock/force-unlock)
+- Live content sync via Socket.IO
+- Live cursor position broadcasting
+- Active viewer tracking per file
+- Auto-unlock on editor disconnect
+
+### Access Control
+- Three roles: `global_admin`, `space_admin`, `user`
+- Per-file, per-user ACLs: `can_read`, `can_write`, `can_delete`, `can_share`
+- Workspace management with invite codes
+
+### Admin
+- User management: create, delete, change role, toggle active/inactive
+- Storage quota management per user and per role
+- Full activity logs: user, action, resource, IP, status, timestamp
+- Log search, pagination, statistics, export
+
+### Security
+- MIME type validated against actual file bytes (`python-magic`) — rejects mismatched uploads
+- Role-enforced route guards on both frontend and backend
+- JWT claims carry role; all protected endpoints verify server-side
 
 ---
 
@@ -26,31 +100,9 @@ SecureBox is a web-based platform for secure file sharing in a local network or 
 
 | Role | Capabilities |
 |------|-------------|
-| `global_admin` | Full platform access — manage users, roles, all files, view all logs |
-| `space_admin` | Manage their own workspace — share files, set permissions, view space logs |
+| `global_admin` | Full platform access — users, all files, all logs, quotas |
+| `space_admin` | Manage own workspace — share files, set permissions, view space logs |
 | `user` | Access only files they have been granted permission to |
-
----
-
-## Project Structure
-
-```
-securebox/
-├── backend/
-│   ├── app/
-│   │   ├── routes/       # auth.py, register.py, utils.py
-│   │   ├── __init__.py   # App factory
-│   │   ├── extensions.py # db, bcrypt, cors, jwt
-│   │   └── models.py     # User model
-│   ├── .env              # SECRET_KEY, DATABASE_URL (create manually)
-│   └── run.py
-└── frontend/
-    └── src/
-        ├── components/   # PrivateRoute.jsx
-        ├── contexts/     # AuthContext.jsx
-        ├── pages/        # Login.jsx, Register.jsx
-        └── services/     # authService.js
-```
 
 ---
 
@@ -61,7 +113,8 @@ securebox/
 ```bash
 cd backend
 python -m venv venv && source venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements.txt        # Linux
+# pip install -r requirements.txt      # Windows (uses python-magic-bin)
 ```
 
 Create `backend/.env`:
@@ -71,24 +124,17 @@ DATABASE_URL=sqlite:///securebox.db
 ```
 
 ```bash
-python run.py   # starts at http://localhost:5000
+python init_db.py   # seeds the database with mock data
+python run.py       # starts at http://localhost:5000
 ```
 
-Create the first admin user (one-time):
-```python
-from app import create_app
-from app.extensions import db, bcrypt
-from app.models import User
+**Test credentials** (after `init_db.py`):
 
-app = create_app()
-with app.app_context():
-    user = User(
-        username="admin", email="admin@securebox.com",
-        password_hash=bcrypt.generate_password_hash("Admin1234!").decode('utf-8'),
-        role="global_admin", mfa_enabled=False, is_active=True
-    )
-    db.session.add(user); db.session.commit()
-```
+| Role | Username | Password |
+|------|----------|----------|
+| Global Admin | `admin` | `admin123` |
+| Space Admin | `sarah_smith` | `password123` |
+| User | `john_doe` | `password123` |
 
 ### Frontend
 
@@ -98,131 +144,52 @@ npm install
 npm start   # starts at http://localhost:3000
 ```
 
----
+### Quick start (both services)
 
-## What's Implemented
-
-### Authentication & Accounts
-- [x] User registration with validation (username format, email, password strength)
-- [x] Login by username or email
-- [x] Bcrypt password hashing
-- [x] JWT access tokens issued on login (claims: user id, username, role)
-- [x] Token stored in `localStorage`, available globally via `AuthContext`
-- [x] Account active/inactive check on login
-- [x] MFA (TOTP) — setup, verify, disable via settings
-- [x] MFA challenge-response on login (`/login/mfa` endpoint)
-- [x] Brute-force protection (5 failed attempts → 15-minute lockout)
-- [x] Password reset via OTP email
-
-### File Management
-- [x] File upload with unique naming and SHA-256 checksum
-- [x] File download (with password verification for encrypted files)
-- [x] File rename and move (between folders)
-- [x] File content editing (in-place update)
-- [x] File encryption (Fernet symmetric encryption with password protection)
-- [x] File type detection and categorization
-- [x] Folder management (create, list, delete)
-- [x] File search
-- [x] Storage quota enforcement on upload (with 75%/90% warnings)
-- [x] File sharing (share/unshare with specific users, view shared files)
-- [x] Recycle bin (soft delete, restore, permanent delete, empty bin)
-- [x] File versioning (automatic on re-upload, list/download/restore versions)
-
-### Concurrent Access
-- [x] Pessimistic file locking (lock/unlock/force-unlock)
-- [x] Real-time collaboration via Socket.IO
-- [x] Live content sync (editor broadcasts to viewers)
-- [x] Live cursor position broadcasting
-- [x] Active viewer tracking per file
-- [x] Auto-unlock on editor disconnect
-
-### Access Control
-- [x] Per-file, per-user ACLs (can_read, can_write, can_delete, can_share)
-- [x] CRUD operations on ACL entries
-- [x] Permission check endpoint
-
-### Workspace Management
-- [x] Create/delete workspace (space_admin)
-- [x] Join workspace via invite code
-- [x] Member management (list, remove, regenerate invite code)
-- [x] Upload files to workspace
-
-### Activity Logging
-- [x] Full activity logging (user, action, resource, IP, status, timestamp)
-- [x] Role-based log access (admin=all, space_admin=space, user=own)
-- [x] Log search, pagination, statistics, export
-
-### Admin Features
-- [x] System statistics (total users, files, storage)
-- [x] User management (list, search, create, delete, change role, toggle active)
-- [x] Storage quota management (per-user quotas, stats, recommendations)
-
-### Notifications
-- [x] In-app notifications (upload success, storage warnings, shares)
-- [x] Unread count, mark as read, delete
-
-### Dashboard & Analytics
-- [x] User stats, file type distribution, recent activity, weekly activity stats
-
-### User Settings
-- [x] Profile management (username, email, full name, phone)
-- [x] Change password
-- [x] Notification/privacy/preference settings
-- [x] Export user data / delete account
-- [x] Avatar upload/delete
-
-### Roles
-- [x] Three roles: `global_admin`, `space_admin`, `user`
-- [x] Role stored in JWT claims and user model
-- [x] `global_admin` created manually; `user` and `space_admin` self-register
-
-### Frontend
-- [x] Login, Register, Forgot/Reset password pages
-- [x] Dashboard with charts (StatCard, StorageBar, WeeklyActivityChart, FileTypeDistribution)
-- [x] File manager with folders
-- [x] ACL management, Activity logs, Workspace, User management, Quota management pages
-- [x] Recycle bin, Version history, Shared with me, Search, Settings pages
-- [x] Notification panel, Live viewer component
-- [x] Sidebar navigation (role-aware), MainLayout with TopBar
-- [x] Route guards: ProtectedRoute, AdminRoute, SpaceAdminRoute
-- [x] Lazy-loaded pages (code splitting)
-
-### Backend utilities
-- [x] `@jwt_required` decorator for protecting routes
-- [x] `get_current_user()` helper to resolve the logged-in user from the JWT
-
-### Security
-- [x] Malicious file upload protection — MIME type validated against actual file bytes using `python-magic`; uploads rejected if detected MIME is not in the allowed whitelist
-
+```bash
+python app_manager.py start    # starts backend + frontend
+python app_manager.py stop     # stops both
+python app_manager.py status   # check running status
+```
 
 ---
 
-## What Remains To Do
+## Project Structure
 
-### Security
-- [ ] Inter-node trust mechanism *(bonus)*
-
----
-
-## API Endpoints
-
-| Method | Endpoint | Description | Auth |
-|--------|----------|-------------|------|
-| POST | `/api/auth/register` | Create account | No |
-| POST | `/api/auth/login` | Login, returns JWT | No |
+```
+securebox/
+├── backend/
+│   ├── app/
+│   │   ├── routes/        # auth, files, acl, admin, workspace, ...
+│   │   ├── models.py      # User, File, ACL, Log, Notification, ...
+│   │   ├── extensions.py  # db, bcrypt, jwt, cors, socketio
+│   │   └── realtime.py    # Socket.IO events
+│   ├── init_db.py         # seeds DB with mock data
+│   └── run.py
+├── frontend/
+│   └── src/
+│       ├── pages/         # Dashboard, MyFiles, ACLManagement, ...
+│       ├── components/    # Sidebar, TopBar, Charts, LiveViewer, ...
+│       ├── contexts/      # AuthContext
+│       └── services/      # authService
+├── docs/screenshots/
+└── app_manager.py         # process manager for both services
+```
 
 ---
 
 ## Troubleshooting
 
-**App won't start — `SECRET_KEY` is None**
+**Backend won't start — `SECRET_KEY` is None**
 → Make sure `.env` is inside `backend/`, not the project root.
 
 **CORS error in browser**
-→ Flask must be on port `5000`, React on port `3000`.
+→ Flask must run on port `5000`, React on port `3000`.
 
 **Port already in use**
 ```bash
-lsof -i :5000
-kill -9 <PID>
+lsof -i :5000 && kill -9 <PID>
 ```
+
+**`python-magic` error on Windows**
+→ Replace `python-magic` with `python-magic-bin` in `requirements.txt`.
